@@ -15,11 +15,15 @@
   }
 
   var ERROR_TEXT = {
-    invalid_api_key: "That API key is not valid.",
-    too_many_attempts: "Too many failed attempts. Wait a minute and try again.",
+    too_many_attempts: "Too many attempts. Wait a minute and try again.",
     rate_limited: "Slow down a little. Try again in a moment.",
-    network: "Cannot reach the Game Gears server. The free server may be waking up, try again in about 30 seconds.",
-    timeout: "The server took too long to respond. Try again.",
+    network: "Cannot reach the server. Check your internet and try again.",
+    timeout: "The server took too long to wake up. Try again.",
+    upstream_unreachable: "The server is waking up. Try again in a few seconds.",
+    bad_gateway: "The server sent an unexpected reply. Try again.",
+    server_misconfigured: "The server is not set up correctly.",
+    server_not_configured: "The server is not set up correctly.",
+    not_found: "That page was not found.",
     server_error: "Something went wrong on the server."
   };
 
@@ -33,7 +37,7 @@
     var controller = new AbortController();
     var timer = setTimeout(function () {
       controller.abort();
-    }, timeoutMs || 45000);
+    }, timeoutMs || 65000);
     var headers = {};
     if (opts.body) headers["Content-Type"] = "application/json";
     return fetch(API_URL + path, {
@@ -450,13 +454,21 @@
     var _pick = useState("");
     var _err = useState("");
 
-    function loadGames() {
+    function loadGames(attempt) {
+      var n = attempt || 0;
       _err[1]("");
       request("/api/games")
         .then(function (data) {
           _games[1](data.games);
         })
         .catch(function (err) {
+          var retryable = err && (err.code === "upstream_unreachable" || err.code === "network" || err.code === "timeout");
+          if (retryable && n < 2) {
+            setTimeout(function () {
+              loadGames(n + 1);
+            }, 3000);
+            return;
+          }
           _err[1](messageFor(err));
         });
     }
@@ -477,10 +489,24 @@
         "div",
         null,
         h("div", { className: "alert-gg mb-3", role: "alert" }, _err[0]),
-        h("button", { className: "btn-ghost", onClick: loadGames }, "Try again")
+        h(
+          "button",
+          {
+            className: "btn-ghost",
+            onClick: function () {
+              loadGames(0);
+            }
+          },
+          "Try again"
+        )
       );
     } else if (!_games[0]) {
-      body = h("div", { className: "text-center py-5" }, h(GearIcon, { spin: true, size: 56 }));
+      body = h(
+        "div",
+        { className: "text-center py-5" },
+        h(GearIcon, { spin: true, size: 56 }),
+        h("p", { className: "text-muted-gg mt-3 mb-0" }, "Waking up the server. This can take up to a minute the first time.")
+      );
     } else if (_tab[0] === "boost") {
       body = h(BoostPage, { games: _games[0], selected: _pick[0] });
     } else if (_tab[0] === "games") {

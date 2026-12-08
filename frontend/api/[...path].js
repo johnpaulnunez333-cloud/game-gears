@@ -7,7 +7,7 @@ const ROUTES = new Set([
 ]);
 
 const MAX_BODY_BYTES = 4096;
-const TIMEOUT_MS = 28000;
+const TIMEOUT_MS = 55000;
 
 function clientIp(req) {
   const raw = req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || "";

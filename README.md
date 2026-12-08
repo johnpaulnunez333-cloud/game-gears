@@ -27,6 +27,6 @@ Redeploy Vercel after adding variables.
 ## Security
 
 - Backend rejects every request without the key (except `/api/health`), constant-time compare
-- Proxy only allows five fixed routes and methods, 4 KB body limit, 28 s timeout
+- Proxy only allows five fixed routes and methods, 4 KB body limit, 55 s timeout
 - Per-visitor rate limit on the backend, using the real client IP passed by the proxy
 - Strict input validation, CSP, HSTS, no-sniff, frame denial
