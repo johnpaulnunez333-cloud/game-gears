@@ -1,4 +1,5 @@
 import hmac
+import ipaddress
 import os
 import re
 import socket
@@ -58,6 +59,12 @@ executor = ThreadPoolExecutor(max_workers=8)
 
 
 def client_ip():
+    forwarded = request.headers.get("X-Client-IP", "")
+    if forwarded and valid_key(request.headers.get("X-API-Key", "")):
+        try:
+            return str(ipaddress.ip_address(forwarded.strip()))
+        except ValueError:
+            pass
     return request.remote_addr or "unknown"
 
 
@@ -131,7 +138,7 @@ def secure(response):
     origin = request.headers.get("Origin", "").rstrip("/")
     if origin and origin in ALLOWED_ORIGINS:
         response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-API-Key"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-API-Key, X-Client-IP"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
         response.headers["Access-Control-Max-Age"] = "600"
         response.headers["Vary"] = "Origin"

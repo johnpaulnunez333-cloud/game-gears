@@ -9,25 +9,6 @@
   var useRef = React.useRef;
 
   var API_URL = String(window.GAME_GEARS_CONFIG.API_URL).replace(/\/+$/, "");
-  var KEY_STORE = "gg_api_key";
-
-  function getKey() {
-    try {
-      return sessionStorage.getItem(KEY_STORE) || "";
-    } catch (e) {
-      return "";
-    }
-  }
-
-  function setKey(value) {
-    try {
-      if (value) sessionStorage.setItem(KEY_STORE, value);
-      else sessionStorage.removeItem(KEY_STORE);
-    } catch (e) {
-      return;
-    }
-  }
-
   function ApiError(code, status) {
     this.code = code;
     this.status = status;
@@ -47,13 +28,13 @@
     return "Something went wrong. Please try again.";
   }
 
-  function request(path, options, keyOverride, timeoutMs) {
+  function request(path, options, timeoutMs) {
     var opts = options || {};
     var controller = new AbortController();
     var timer = setTimeout(function () {
       controller.abort();
     }, timeoutMs || 45000);
-    var headers = { "X-API-Key": keyOverride !== undefined ? keyOverride : getKey() };
+    var headers = {};
     if (opts.body) headers["Content-Type"] = "application/json";
     return fetch(API_URL + path, {
       method: opts.method || "GET",
@@ -115,62 +96,6 @@
     return h("div", { className: "gg-brand" }, h(GearIcon, {}), h("span", null, "Game ", h("em", null, "Gears")));
   }
 
-  function Login(props) {
-    var _k = useState("");
-    var _b = useState(false);
-    var _e = useState("");
-    var key = _k[0];
-    var busy = _b[0];
-    var error = _e[0];
-
-    function submit(ev) {
-      ev.preventDefault();
-      var value = key.trim();
-      if (!value || busy) return;
-      _b[1](true);
-      _e[1]("");
-      request("/api/verify", {}, value, 60000)
-        .then(function () {
-          setKey(value);
-          props.onLogin();
-        })
-        .catch(function (err) {
-          _e[1](messageFor(err));
-        })
-        .finally(function () {
-          _b[1](false);
-        });
-    }
-
-    return h(
-      "div",
-      { className: "login-wrap" },
-      h(
-        "form",
-        { className: "gg-card login-card", onSubmit: submit, autoComplete: "off" },
-        h("div", { className: "mb-4" }, h(Brand)),
-        h("h2", null, "Enter your API key"),
-        h("label", { className: "form-label", htmlFor: "apikey" }, "API key"),
-        h("input", {
-          id: "apikey",
-          className: "form-control mono mb-3",
-          type: "password",
-          value: key,
-          maxLength: 128,
-          placeholder: "Paste your key",
-          autoComplete: "off",
-          spellCheck: false,
-          onChange: function (ev) {
-            _k[1](ev.target.value);
-          }
-        }),
-        error ? h("div", { className: "alert-gg mb-3", role: "alert" }, error) : null,
-        h("button", { className: "btn btn-gg w-100", type: "submit", disabled: busy || !key.trim() }, busy ? "Checking..." : "Unlock"),
-        h("p", { className: "text-muted-gg small mt-3 mb-0" }, "Your key stays in this browser tab only and is cleared when you close it.")
-      )
-    );
-  }
-
   function Gauge(props) {
     var radius = 90;
     var circumference = 2 * Math.PI * radius;
@@ -221,12 +146,11 @@
     for (var i = 0; i < count; i++) {
       chain = chain.then(function () {
         var start = performance.now();
-        return request("/api/ping", {}, undefined, 8000)
+        return request("/api/ping", {}, 8000)
           .then(function () {
             samples.push(performance.now() - start);
           })
           .catch(function (err) {
-            if (err && err.status === 401) throw err;
             failed++;
           });
       });
@@ -292,10 +216,6 @@
           _res[1](data);
         })
         .catch(function (err) {
-          if (err && err.status === 401) {
-            props.onLogout();
-            return;
-          }
           _err[1](messageFor(err));
         })
         .finally(function () {
@@ -479,10 +399,6 @@
           if (alive.current) _r[1](data.regions);
         })
         .catch(function (err) {
-          if (err && err.status === 401) {
-            props.onLogout();
-            return;
-          }
           if (alive.current) _e[1](messageFor(err));
         })
         .finally(function () {
@@ -529,49 +445,25 @@
   }
 
   function App() {
-    var _auth = useState(!!getKey());
     var _tab = useState("boost");
     var _games = useState(null);
     var _pick = useState("");
     var _err = useState("");
 
-    function logout() {
-      setKey("");
-      _games[1](null);
-      _auth[1](false);
+    function loadGames() {
+      _err[1]("");
+      request("/api/games")
+        .then(function (data) {
+          _games[1](data.games);
+        })
+        .catch(function (err) {
+          _err[1](messageFor(err));
+        });
     }
 
-    useEffect(
-      function () {
-        if (!_auth[0] || _games[0]) return;
-        var live = true;
-        request("/api/games")
-          .then(function (data) {
-            if (live) _games[1](data.games);
-          })
-          .catch(function (err) {
-            if (!live) return;
-            if (err && err.status === 401) {
-              logout();
-              return;
-            }
-            _err[1](messageFor(err));
-          });
-        return function () {
-          live = false;
-        };
-      },
-      [_auth[0]]
-    );
-
-    if (!_auth[0]) {
-      return h(Login, {
-        onLogin: function () {
-          _err[1]("");
-          _auth[1](true);
-        }
-      });
-    }
+    useEffect(function () {
+      loadGames();
+    }, []);
 
     var tabs = [
       ["boost", "Boost"],
@@ -581,11 +473,16 @@
 
     var body;
     if (_err[0]) {
-      body = h("div", { className: "alert-gg", role: "alert" }, _err[0]);
+      body = h(
+        "div",
+        null,
+        h("div", { className: "alert-gg mb-3", role: "alert" }, _err[0]),
+        h("button", { className: "btn-ghost", onClick: loadGames }, "Try again")
+      );
     } else if (!_games[0]) {
       body = h("div", { className: "text-center py-5" }, h(GearIcon, { spin: true, size: 56 }));
     } else if (_tab[0] === "boost") {
-      body = h(BoostPage, { games: _games[0], selected: _pick[0], onLogout: logout });
+      body = h(BoostPage, { games: _games[0], selected: _pick[0] });
     } else if (_tab[0] === "games") {
       body = h(GamesPage, {
         games: _games[0],
@@ -595,7 +492,7 @@
         }
       });
     } else {
-      body = h(ServersPage, { onLogout: logout });
+      body = h(ServersPage, {});
     }
 
     return h(
@@ -624,8 +521,7 @@
                 t[1]
               );
             })
-          ),
-          h("button", { className: "btn-ghost", onClick: logout }, "Lock")
+          )
         )
       ),
       h("main", { className: "container py-4" }, body)

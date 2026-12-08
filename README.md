@@ -1,36 +1,32 @@
 # Game Gears
 
-Game connection scanner. Flask API (Render) + React/Bootstrap frontend (Vercel).
+Game connection scanner. Flask API (Render) + React/Bootstrap frontend with a serverless proxy (Vercel).
+
+## How the key stays safe
+
+Visitors never see or type an API key. The browser calls `/api/*` on the Vercel site. A Vercel serverless function (`frontend/api/[...path].js`) adds the secret key and forwards the request to the Render backend. The key lives only in server environment variables.
 
 ## Structure
 
-- `backend/` Flask API (`app.py`, `requirements.txt`)
-- `frontend/` Static React site (`index.html`, `css/`, `js/`, `vercel.json`)
-- `render.yaml` Render blueprint (free tier)
+- `backend/` Flask API
+- `frontend/` Static React site and the Vercel proxy function
+- `render.yaml` Render blueprint
 
-## Deploy
+## Environment variables
 
-1. Push this folder to GitHub.
-2. Render: New > Blueprint > select the repo. After the first deploy, open the service Environment tab:
-   - Copy the generated `GAMEGEARS_API_KEYS` value. This is the key you type into the site.
-   - Set `ALLOWED_ORIGINS` to your Vercel URL, for example `https://game-gears.vercel.app` (no trailing slash).
-3. Edit `frontend/js/config.js` and set `API_URL` to your Render URL, then commit.
-4. Vercel: Import the repo, set Root Directory to `frontend`, Framework Preset to Other, then deploy.
-5. If your Render URL does not end in `.onrender.com`, update `connect-src` in `frontend/vercel.json`.
+Render (backend):
+- `GAMEGEARS_API_KEYS` long random secret
+- `PYTHON_VERSION` 3.12.7
 
-## Local run
+Vercel (frontend, Project Settings > Environment Variables):
+- `BACKEND_URL` the Render URL, no trailing slash
+- `GAMEGEARS_API_KEY` the same secret as above
 
-    cd backend
-    pip install -r requirements.txt
-    GAMEGEARS_API_KEYS=mykey ALLOWED_ORIGINS=http://localhost:3000 python app.py
-
-Serve `frontend/` with any static server, for example `python -m http.server 3000`, and set `API_URL` to `http://127.0.0.1:5000`. Add `http://127.0.0.1:5000` to `connect-src` only if you test through Vercel headers.
+Redeploy Vercel after adding variables.
 
 ## Security
 
-- API key required on every endpoint except `/api/health`, compared in constant time
-- Failed-key lockout and per-IP rate limit
-- CORS locked to your frontend origin
-- Strict input validation, 4 KB request limit
-- CSP, HSTS, no-sniff, frame denial on both sides
-- Key kept in `sessionStorage` only, never in the repo
+- Backend rejects every request without the key (except `/api/health`), constant-time compare
+- Proxy only allows five fixed routes and methods, 4 KB body limit, 28 s timeout
+- Per-visitor rate limit on the backend, using the real client IP passed by the proxy
+- Strict input validation, CSP, HSTS, no-sniff, frame denial
